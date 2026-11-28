@@ -13,6 +13,7 @@ import androidx.room.Update
 import com.strings.app.data.local.db.entity.MessageEntity
 import com.strings.app.data.local.db.entity.MessageTagEntity
 import com.strings.app.data.local.db.entity.TagEntity
+import com.strings.app.data.local.db.entity.TransactionEntity
 import kotlinx.coroutines.flow.Flow
 
 data class MessageWithTags(
@@ -25,7 +26,7 @@ data class UnlinkedCandidate(
     val sender: String
 )
 
-data class MessageWithTagsRelation(
+data class MessageWithRelations(
     @Embedded val message: MessageEntity,
     @Relation(
         parentColumn = "id",
@@ -36,13 +37,21 @@ data class MessageWithTagsRelation(
             entityColumn = "tagId"
         )
     )
-    val tags: List<TagEntity>
+    val tags: List<TagEntity>,
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "messageId",
+        entity = TransactionEntity::class,
+        projection = ["origin"]
+    )
+    val transactionOrigins: List<String>
 )
 
 @Dao
 interface MessageDao {
+    @Transaction
     @Query("SELECT * FROM messages WHERE isTrashed = 0 AND isArchived = 0 ORDER BY timestamp DESC")
-    fun getAllMessages(): Flow<List<MessageEntity>>
+    fun getAllMessages(): Flow<List<MessageWithRelations>>
 
     @Query("SELECT * FROM messages WHERE isTrashed = 0 ORDER BY timestamp DESC")
     fun getAllIncludingArchived(): Flow<List<MessageEntity>>
@@ -52,7 +61,7 @@ interface MessageDao {
 
     @Transaction
     @Query("SELECT * FROM messages WHERE id = :id")
-    suspend fun getMessageWithTagsById(id: Long): MessageWithTagsRelation?
+    suspend fun getMessageWithTagsById(id: Long): MessageWithRelations?
 
     @Query("SELECT * FROM messages WHERE timestamp >= :since ORDER BY timestamp ASC")
     suspend fun getMessagesSince(since: Long): List<MessageEntity>
@@ -84,7 +93,7 @@ interface MessageDao {
           AND EXISTS (SELECT 1 FROM message_tags mt WHERE mt.messageId = m.id AND mt.tagId IN (:tagIds))
         ORDER BY m.timestamp DESC
     """)
-    fun pagingMessagesByTags(tagIds: List<Long>): PagingSource<Int, MessageWithTagsRelation>
+    fun pagingMessagesByTags(tagIds: List<Long>): PagingSource<Int, MessageWithRelations>
 
     @Transaction
     @Query("""
@@ -92,7 +101,7 @@ interface MessageDao {
         WHERE isTrashed = 0
         ORDER BY timestamp DESC
     """)
-    fun pagingAllMessages(): PagingSource<Int, MessageWithTagsRelation>
+    fun pagingAllMessages(): PagingSource<Int, MessageWithRelations>
 
     @Transaction
     @Query("""
@@ -100,7 +109,7 @@ interface MessageDao {
         WHERE isArchived = 1 AND isTrashed = 0
         ORDER BY timestamp DESC
     """)
-    fun pagingArchivedMessages(): PagingSource<Int, MessageWithTagsRelation>
+    fun pagingArchivedMessages(): PagingSource<Int, MessageWithRelations>
 
     @Transaction
     @Query("""
@@ -108,7 +117,7 @@ interface MessageDao {
         WHERE isTrashed = 1
         ORDER BY timestamp DESC
     """)
-    fun pagingTrashedMessages(): PagingSource<Int, MessageWithTagsRelation>
+    fun pagingTrashedMessages(): PagingSource<Int, MessageWithRelations>
 
     @Transaction
     @Query("""
@@ -119,7 +128,7 @@ interface MessageDao {
             OR body LIKE '%' || :query || '%')
         ORDER BY timestamp DESC
     """)
-    fun searchMessagesWithTags(query: String): Flow<List<MessageWithTagsRelation>>
+    fun searchMessagesWithTags(query: String): Flow<List<MessageWithRelations>>
 
     @Transaction
     @Query("""
@@ -128,7 +137,7 @@ interface MessageDao {
         AND sender IN (:senders)
         ORDER BY timestamp DESC
     """)
-    fun getMessagesBySenders(senders: List<String>): Flow<List<MessageWithTagsRelation>>
+    fun getMessagesBySenders(senders: List<String>): Flow<List<MessageWithRelations>>
 
     @Query("SELECT * FROM messages WHERE isArchived = 1 AND isTrashed = 0 ORDER BY timestamp DESC")
     fun getArchivedMessages(): Flow<List<MessageEntity>>

@@ -24,6 +24,17 @@ data class ConditionLeaf(
     val value: String
 ) : ConditionNode
 
+/**
+ * Matches on a boolean classification of the message (e.g. "is an OTP") rather than its
+ * text. [isTrue] = false negates it ("is not an OTP").
+ */
+@Serializable
+@SerialName("property")
+data class PropertyCondition(
+    val property: MessageProperty,
+    val isTrue: Boolean = true
+) : ConditionNode
+
 @Serializable
 @SerialName("group")
 data class ConditionGroup(
@@ -46,6 +57,22 @@ enum class ConditionField {
 @Serializable
 enum class ConditionOperator {
     CONTAINS, EQUALS, MATCHES_REGEX, STARTS_WITH
+}
+
+/**
+ * Every boolean classification the app derives for a message, filterable via
+ * [PropertyCondition]. A new classification must be added here, resolved in
+ * [MessageProperty.valueFor], and populated on [Message] wherever filters evaluate.
+ */
+@Serializable
+enum class MessageProperty(val displayName: String) {
+    OTP("OTP"),
+    TRANSACTION("Transaction");
+
+    fun valueFor(message: Message): Boolean = when (this) {
+        OTP -> message.isOtp
+        TRANSACTION -> message.isTransaction
+    }
 }
 
 @Serializable

@@ -6,12 +6,13 @@ import androidx.paging.PagingData
 import androidx.paging.map
 import com.strings.app.data.contacts.ContactNameResolver
 import com.strings.app.data.local.db.dao.MessageDao
-import com.strings.app.data.local.db.dao.MessageWithTagsRelation
+import com.strings.app.data.local.db.dao.MessageWithRelations
 import com.strings.app.data.local.db.dao.TagDao
 import com.strings.app.data.local.db.entity.MessageEntity
 import com.strings.app.data.local.db.entity.MessageTagEntity
 import com.strings.app.domain.model.Message
 import com.strings.app.domain.model.Tag
+import com.strings.app.domain.model.TransactionOrigin
 import com.strings.app.domain.repository.MessageRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -23,8 +24,8 @@ class MessageRepositoryImpl(
     private val contactNameResolver: ContactNameResolver
 ) : MessageRepository {
     override fun getAllMessages(): Flow<List<Message>> {
-        return messageDao.getAllMessages().map { entities ->
-            entities.map { it.toDomain() }
+        return messageDao.getAllMessages().map { relations ->
+            relations.map { it.toDomain() }
         }
     }
 
@@ -82,11 +83,11 @@ class MessageRepositoryImpl(
 
     override fun searchMessages(query: String): Flow<List<Message>> {
         val matchingSenders: List<String> = contactNameResolver.sendersMatchingName(query)
-        val textFlow: Flow<List<MessageWithTagsRelation>> = messageDao.searchMessagesWithTags(query)
+        val textFlow: Flow<List<MessageWithRelations>> = messageDao.searchMessagesWithTags(query)
         if (matchingSenders.isEmpty()) {
             return textFlow.map { relations -> relations.map { it.toDomain() } }
         }
-        val contactFlow: Flow<List<MessageWithTagsRelation>> = messageDao.getMessagesBySenders(matchingSenders)
+        val contactFlow: Flow<List<MessageWithRelations>> = messageDao.getMessagesBySenders(matchingSenders)
         return textFlow.combine(contactFlow) { textResults, contactResults ->
             val ids: MutableSet<Long> = mutableSetOf()
             val merged: MutableList<Message> = mutableListOf()
@@ -250,10 +251,17 @@ class MessageRepositoryImpl(
         messageDao.deleteUnlinkedDuplicates(RECONCILE_WINDOW_MS)
     }
 
-    private fun MessageWithTagsRelation.toDomain(): Message =
-        message.toDomain(tags.map { it.toDomain() })
+    private fun MessageWithRelations.toDomain(): Message = message.toDomain(
+        tags = tags.map { it.toDomain() },
+        isTransaction = transactionOrigins.any {
+            TransactionOrigin.fromStored(it) != TransactionOrigin.SENTINEL
+        }
+    )
 
-    private fun MessageEntity.toDomain(tags: List<Tag> = emptyList()): Message = Message(
+    private fun MessageEntity.toDomain(
+        tags: List<Tag> = emptyList(),
+        isTransaction: Boolean = false
+    ): Message = Message(
         id = id,
         sender = sender,
         senderName = contactNameResolver.resolve(sender) ?: senderName,
@@ -266,6 +274,7 @@ class MessageRepositoryImpl(
         otpCode = otpCode,
         deviceMessageId = deviceMessageId,
         isTransactionExcluded = isTransactionExcluded,
+        isTransaction = isTransaction,
         description = description,
         tags = tags
     )

@@ -7,6 +7,7 @@ import com.strings.app.domain.model.ConditionNode
 import com.strings.app.domain.model.ConditionOperator
 import com.strings.app.domain.model.LogicGroup
 import com.strings.app.domain.model.Message
+import com.strings.app.domain.model.PropertyCondition
 import com.strings.app.domain.sms.SenderPrincipal
 
 data class SuggestedFilter(
@@ -159,6 +160,7 @@ class FilterSuggester {
         if (senderCondition != null) {
             val label: String = when (senderCondition) {
                 is ConditionLeaf -> principalOf(senderCondition.value)
+                is PropertyCondition -> ""
                 is ConditionGroup -> senderCondition.children
                     .filterIsInstance<ConditionLeaf>()
                     .joinToString("/") { it.value }

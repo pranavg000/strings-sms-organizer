@@ -17,6 +17,11 @@ data class Message(
      * skips parsing while it is set, so a batch re-categorization can't resurrect it.
      */
     val isTransactionExcluded: Boolean = false,
+    /**
+     * Derived, never stored: the message has a parsed or user-linked transaction (unaccounted
+     * "sentinel" rows don't count). Like [tags], only queries that load relations populate it.
+     */
+    val isTransaction: Boolean = false,
     /** Free-text note the user attached to this message; null until they write one. */
     val description: String? = null,
     val tags: List<Tag> = emptyList()

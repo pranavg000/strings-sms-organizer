@@ -13,7 +13,10 @@ object HelpTexts {
             "ALL means every condition must match; ANY means at least one is enough. " +
             "Add a nested group to mix ALL and ANY. " +
             "Sender is the raw SMS header (e.g. VM-HDFCBK), Sender name is the resolved contact name, " +
-            "and Body is the message text. The regex operator accepts full regular expressions."
+            "and Body is the message text. The regex operator accepts full regular expressions. " +
+            "Pick Message as the field to match what Strings detected, e.g. \u201Cis OTP\u201D or " +
+            "\u201Cis not Transaction\u201D \u2014 checked when the message arrives or when you " +
+            "apply the filter to existing messages."
     const val FILTER_ACTIONS: String =
         "What happens to a matching message. Combine as many as you need.\n" +
             "\u2022 Remove from inbox: takes it off the Inbox tab but keeps its other tags.\n" +
@@ -59,7 +62,8 @@ object HelpTexts {
             "Tags that aren't tabs are one tap away on the Tags page (menu > Tags)."
     const val PAGE_FILTERS: String =
         "Filters are rules that run automatically on incoming messages. Each filter has conditions " +
-            "(who sent it, what the text contains) and actions (assign tags, archive, mark read, " +
+            "(who sent it, what the text contains, whether it's an OTP or a transaction) and actions " +
+            "(assign tags, archive, mark read, " +
             "suppress the notification, and more). Filters run in the order shown on the " +
             "Filters page. A disabled \u201CExample: Order updates\u201D filter is included \u2014 " +
             "open it to see how conditions and actions fit together, then enable it or delete it."

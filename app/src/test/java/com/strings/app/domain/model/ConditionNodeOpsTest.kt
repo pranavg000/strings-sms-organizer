@@ -1,5 +1,6 @@
 package com.strings.app.domain.model
 
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -86,5 +87,35 @@ class ConditionNodeOpsTest {
             )
         )
         assertEquals("(Body contains \"x\" AND Body contains \"y\") OR Sender contains \"z\"", tree.summary())
+    }
+
+    @Test
+    fun `property conditions count as leaves and survive prune`() {
+        val condition = PropertyCondition(MessageProperty.OTP, isTrue = false)
+        val tree = ConditionGroup(LogicGroup.AND, listOf(ConditionGroup(LogicGroup.OR, listOf(condition))))
+        assertTrue(tree.hasLeaf())
+        assertEquals(tree, tree.prune())
+    }
+
+    @Test
+    fun `summary renders property conditions`() {
+        val tree = ConditionGroup(
+            LogicGroup.AND,
+            listOf(
+                PropertyCondition(MessageProperty.OTP),
+                PropertyCondition(MessageProperty.TRANSACTION, isTrue = false)
+            )
+        )
+        assertEquals("Message is OTP AND Message is not Transaction", tree.summary())
+    }
+
+    @Test
+    fun `property conditions round-trip through JSON`() {
+        val tree = ConditionGroup(
+            LogicGroup.OR,
+            listOf(leaf("x"), PropertyCondition(MessageProperty.TRANSACTION, isTrue = false))
+        )
+        val encoded: String = Json.encodeToString(ConditionGroup.serializer(), tree)
+        assertEquals(tree, Json.decodeFromString(ConditionGroup.serializer(), encoded))
     }
 }

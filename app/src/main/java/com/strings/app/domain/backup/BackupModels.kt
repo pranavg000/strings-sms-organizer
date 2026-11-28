@@ -24,7 +24,9 @@ import kotlinx.serialization.Serializable
 // 7 - MessageStateDto.bodyHash (SHA-256 prefix of the body) so message states match by
 //     content on a new device; deviceMessageId is per-device and only breaks ties now.
 //     Older bundles still import (null hash -> sender+timestamp, then id with a sender check).
-const val BACKUP_VERSION: Int = 7
+// 8 - filter condition trees may contain "property" nodes (PropertyCondition: is OTP /
+//     is transaction); older app versions can't decode them, so their guard must reject v8.
+const val BACKUP_VERSION: Int = 8
 
 @Serializable
 data class BackupBundle(

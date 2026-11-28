@@ -8,6 +8,7 @@ import com.strings.app.domain.model.ConditionOperator
 import com.strings.app.domain.model.Filter
 import com.strings.app.domain.model.LogicGroup
 import com.strings.app.domain.model.Message
+import com.strings.app.domain.model.PropertyCondition
 import com.strings.app.domain.model.prune
 
 class FilterEngine {
@@ -19,6 +20,7 @@ class FilterEngine {
 
     private fun evaluate(node: ConditionNode, message: Message): Boolean = when (node) {
         is ConditionLeaf -> evaluateLeaf(node, message)
+        is PropertyCondition -> node.property.valueFor(message) == node.isTrue
         is ConditionGroup ->
             if (node.children.isEmpty()) false
             else when (node.logic) {

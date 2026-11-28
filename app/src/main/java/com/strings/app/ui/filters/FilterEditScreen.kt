@@ -72,8 +72,11 @@ import com.strings.app.domain.model.ConditionLeaf
 import com.strings.app.domain.model.ConditionNode
 import com.strings.app.domain.model.ConditionOperator
 import com.strings.app.domain.model.LogicGroup
+import com.strings.app.domain.model.MessageProperty
+import com.strings.app.domain.model.PropertyCondition
 import com.strings.app.domain.model.addChild
 import com.strings.app.domain.model.hasLeaf
+import com.strings.app.domain.model.propertyOperatorLabel
 import com.strings.app.domain.model.removeChildAt
 import com.strings.app.domain.model.replaceChildAt
 import org.koin.androidx.compose.koinViewModel
@@ -409,6 +412,11 @@ private fun GroupEditor(
                         onChange = { onChange(group.replaceChildAt(index, it)) },
                         onRemove = { onChange(group.removeChildAt(index)) }
                     )
+                    is PropertyCondition -> PropertyConditionEditor(
+                        condition = child,
+                        onChange = { onChange(group.replaceChildAt(index, it)) },
+                        onRemove = { onChange(group.removeChildAt(index)) }
+                    )
                     is ConditionGroup -> GroupEditor(
                         group = child,
                         onChange = { onChange(group.replaceChildAt(index, it)) },
@@ -445,12 +453,101 @@ private fun GroupEditor(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** What the editor's Field dropdown can pick: a text field, or the message's own properties. */
+private sealed interface FieldOption {
+    data class Text(val field: ConditionField) : FieldOption
+    data object MessageProperties : FieldOption
+}
+
+private val FIELD_OPTIONS: List<FieldOption> =
+    ConditionField.entries.map { FieldOption.Text(it) } + FieldOption.MessageProperties
+
+private fun fieldOptionLabel(option: FieldOption): String = when (option) {
+    is FieldOption.Text -> enumLabel(option.field.name)
+    FieldOption.MessageProperties -> "message"
+}
+
+private fun enumLabel(name: String): String = name.lowercase().replace('_', ' ')
+
+/** Keeps the current node when the field kind is unchanged so operator/value survive a switch. */
+private fun nodeForField(option: FieldOption, current: ConditionNode): ConditionNode = when (option) {
+    is FieldOption.Text ->
+        if (current is ConditionLeaf) current.copy(field = option.field)
+        else ConditionLeaf(field = option.field, operator = ConditionOperator.CONTAINS, value = "")
+    FieldOption.MessageProperties ->
+        current as? PropertyCondition ?: PropertyCondition(property = MessageProperty.entries.first())
+}
+
 @Composable
 private fun LeafEditor(
     leaf: ConditionLeaf,
-    onChange: (ConditionLeaf) -> Unit,
+    onChange: (ConditionNode) -> Unit,
     onRemove: () -> Unit
+) {
+    ConditionCard(
+        selectedField = FieldOption.Text(leaf.field),
+        onFieldSelect = { onChange(nodeForField(it, leaf)) },
+        onRemove = onRemove,
+        operatorSelector = { modifier ->
+            DropdownSelector(
+                label = "Operator",
+                selected = leaf.operator,
+                options = ConditionOperator.entries,
+                optionLabel = { enumLabel(it.name) },
+                onSelect = { onChange(leaf.copy(operator = it)) },
+                modifier = modifier
+            )
+        }
+    ) {
+        OutlinedTextField(
+            value = leaf.value,
+            onValueChange = { onChange(leaf.copy(value = it)) },
+            label = { Text("Value") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+    }
+}
+
+@Composable
+private fun PropertyConditionEditor(
+    condition: PropertyCondition,
+    onChange: (ConditionNode) -> Unit,
+    onRemove: () -> Unit
+) {
+    ConditionCard(
+        selectedField = FieldOption.MessageProperties,
+        onFieldSelect = { onChange(nodeForField(it, condition)) },
+        onRemove = onRemove,
+        operatorSelector = { modifier ->
+            DropdownSelector(
+                label = "Operator",
+                selected = condition.isTrue,
+                options = listOf(true, false),
+                optionLabel = { propertyOperatorLabel(it) },
+                onSelect = { onChange(condition.copy(isTrue = it)) },
+                modifier = modifier
+            )
+        }
+    ) {
+        DropdownSelector(
+            label = "Value",
+            selected = condition.property,
+            options = MessageProperty.entries,
+            optionLabel = { it.displayName },
+            onSelect = { onChange(condition.copy(property = it)) },
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun ConditionCard(
+    selectedField: FieldOption,
+    onFieldSelect: (FieldOption) -> Unit,
+    onRemove: () -> Unit,
+    operatorSelector: @Composable (Modifier) -> Unit,
+    valueEditor: @Composable () -> Unit
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -464,40 +561,30 @@ private fun LeafEditor(
             ) {
                 DropdownSelector(
                     label = "Field",
-                    selected = leaf.field.name,
-                    options = ConditionField.entries.map { it.name },
-                    onSelect = { onChange(leaf.copy(field = ConditionField.valueOf(it))) },
+                    selected = selectedField,
+                    options = FIELD_OPTIONS,
+                    optionLabel = ::fieldOptionLabel,
+                    onSelect = onFieldSelect,
                     modifier = Modifier.weight(1f)
                 )
-                DropdownSelector(
-                    label = "Operator",
-                    selected = leaf.operator.name,
-                    options = ConditionOperator.entries.map { it.name },
-                    onSelect = { onChange(leaf.copy(operator = ConditionOperator.valueOf(it))) },
-                    modifier = Modifier.weight(1f)
-                )
+                operatorSelector(Modifier.weight(1f))
                 IconButton(onClick = onRemove) {
                     Icon(Icons.Default.Close, contentDescription = "Remove condition")
                 }
             }
-            OutlinedTextField(
-                value = leaf.value,
-                onValueChange = { onChange(leaf.copy(value = it)) },
-                label = { Text("Value") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true
-            )
+            valueEditor()
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DropdownSelector(
+private fun <T> DropdownSelector(
     label: String,
-    selected: String,
-    options: List<String>,
-    onSelect: (String) -> Unit,
+    selected: T,
+    options: List<T>,
+    optionLabel: (T) -> String,
+    onSelect: (T) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -507,7 +594,7 @@ private fun DropdownSelector(
         modifier = modifier
     ) {
         OutlinedTextField(
-            value = selected.lowercase().replace('_', ' '),
+            value = optionLabel(selected),
             onValueChange = {},
             readOnly = true,
             label = { Text(label) },
@@ -519,7 +606,7 @@ private fun DropdownSelector(
             options.forEach { option ->
                 val isSelected: Boolean = option == selected
                 DropdownMenuItem(
-                    text = { Text(option.lowercase().replace('_', ' ')) },
+                    text = { Text(optionLabel(option)) },
                     leadingIcon = if (isSelected) {
                         { Icon(Icons.Default.Check, contentDescription = null) }
                     } else {
@@ -590,6 +677,10 @@ private fun describeTree(node: ConditionNode, depth: Int = 0): List<DiffLine> {
         is ConditionLeaf -> {
             val op: String = node.operator.name.lowercase().replace('_', ' ')
             listOf(DiffLine(depth, "${node.field.name.lowercase()} $op \"${node.value}\""))
+        }
+        is PropertyCondition -> {
+            val op: String = propertyOperatorLabel(node.isTrue)
+            listOf(DiffLine(depth, "message $op ${node.property.displayName.lowercase()}"))
         }
         is ConditionGroup -> {
             val header = if (node.logic == LogicGroup.AND) "ALL of:" else "ANY of:"

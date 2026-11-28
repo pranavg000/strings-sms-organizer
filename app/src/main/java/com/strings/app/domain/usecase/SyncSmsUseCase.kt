@@ -102,7 +102,11 @@ class SyncSmsUseCase(
             null
         }
         val displayName: String = contactNameResolver.resolve(message.sender) ?: message.senderName
-        val storedMessage: Message = toStore.copy(id = newId, senderName = displayName)
+        val storedMessage: Message = toStore.copy(
+            id = newId,
+            senderName = displayName,
+            isTransaction = parsedTransaction != null
+        )
         val outcome: FilterOutcome = applyFiltersUseCase.applyToMessage(storedMessage)
         Log.d(
             TAG,

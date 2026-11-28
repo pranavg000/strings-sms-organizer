@@ -18,6 +18,8 @@ import com.strings.app.domain.model.ConditionOperator
 import com.strings.app.domain.model.Filter
 import com.strings.app.domain.model.FilterAction
 import com.strings.app.domain.model.Message
+import com.strings.app.domain.model.MessageProperty
+import com.strings.app.domain.model.PropertyCondition
 import com.strings.app.domain.model.TabConfig
 import com.strings.app.domain.model.Tag
 import com.strings.app.domain.model.Transaction
@@ -138,6 +140,13 @@ class ExportImportDataUseCaseTest {
         /** Plain message carrying only a description. */
         const val NOTED_SENDER: String = "noted"
         const val NOTED_DESCRIPTION: String = "Remember to follow up"
+        /** Mixes a text leaf with a negated property condition so both node kinds round-trip. */
+        val PROMO_ROOT: ConditionGroup = ConditionGroup(
+            children = listOf(
+                ConditionLeaf(ConditionField.BODY, ConditionOperator.CONTAINS, "sale"),
+                PropertyCondition(MessageProperty.TRANSACTION, isTrue = false)
+            )
+        )
     }
 
     private fun transaction(messageId: Long, balanceAfter: Double?): Transaction = Transaction(
@@ -174,9 +183,7 @@ class ExportImportDataUseCaseTest {
                 name = "Old promo cleanup",
                 priority = 2,
                 isEnabled = false,
-                root = ConditionGroup(
-                    children = listOf(ConditionLeaf(ConditionField.BODY, ConditionOperator.CONTAINS, "sale"))
-                ),
+                root = PROMO_ROOT,
                 actions = listOf(FilterAction(actionType = ActionType.ARCHIVE, targetTagId = null))
             )
         )
@@ -361,7 +368,7 @@ class ExportImportDataUseCaseTest {
         populateSource(source)
         val exported: String = source.exportUseCase().execute()
         val bundle: BackupBundle = Device.testJson.decodeFromString(BackupBundle.serializer(), exported)
-        assertEquals(7, bundle.version)
+        assertEquals(8, bundle.version)
         assertTrue(bundle.messageStates.all { it.bodyHash != null })
         val exportedSenders: Set<String> = bundle.messageStates.map { it.sender }.toSet()
         assertEquals(
@@ -449,6 +456,7 @@ class ExportImportDataUseCaseTest {
         assertEquals(financeTag.id, bankFilter.actions.single().targetTagId)
         val promoFilter: Filter = target.filterRepository.filters.first { it.name == "Old promo cleanup" }
         assertFalse(promoFilter.isEnabled)
+        assertEquals(PROMO_ROOT, promoFilter.root)
         val inboxTab: TabConfig = target.tagRepository.tabs.first { it.tagId == target.inboxTagId }
         assertEquals(1, inboxTab.position)
         val financeTab: TabConfig = target.tagRepository.tabs.first { it.tagId == financeTag.id }

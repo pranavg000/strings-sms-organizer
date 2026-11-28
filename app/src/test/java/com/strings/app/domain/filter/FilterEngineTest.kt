@@ -9,6 +9,8 @@ import com.strings.app.domain.model.Filter
 import com.strings.app.domain.model.FilterAction
 import com.strings.app.domain.model.LogicGroup
 import com.strings.app.domain.model.Message
+import com.strings.app.domain.model.MessageProperty
+import com.strings.app.domain.model.PropertyCondition
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -234,5 +236,44 @@ class FilterEngineTest {
         )
         assertTrue(engine.matches(filter, promoMessage))
         assertFalse(engine.matches(filter, bankMessage))
+    }
+
+    @Test
+    fun `property condition matches the message classification`() {
+        val otp: Message = otpMessage.copy(isOtp = true)
+        val transaction: Message = bankMessage.copy(isTransaction = true)
+        val isOtp = filterOf(ConditionGroup(LogicGroup.AND, listOf(PropertyCondition(MessageProperty.OTP))))
+        val isTransaction = filterOf(
+            ConditionGroup(LogicGroup.AND, listOf(PropertyCondition(MessageProperty.TRANSACTION)))
+        )
+        assertTrue(engine.matches(isOtp, otp))
+        assertFalse(engine.matches(isOtp, transaction))
+        assertTrue(engine.matches(isTransaction, transaction))
+        assertFalse(engine.matches(isTransaction, otp))
+    }
+
+    @Test
+    fun `negated property condition combines with text leaves`() {
+        val filter = filterOf(
+            ConditionGroup(
+                LogicGroup.AND,
+                listOf(
+                    leaf(ConditionField.SENDER, ConditionOperator.CONTAINS, "HDFCBK"),
+                    PropertyCondition(MessageProperty.TRANSACTION, isTrue = false)
+                )
+            )
+        )
+        assertTrue(engine.matches(filter, otpMessage.copy(isOtp = true)))
+        assertFalse(engine.matches(filter, bankMessage.copy(isTransaction = true)))
+        assertFalse(engine.matches(filter, personalMessage))
+    }
+
+    @Test
+    fun `every message property is evaluated`() {
+        val plain: Message = personalMessage
+        MessageProperty.entries.forEach { property ->
+            val negated = filterOf(ConditionGroup(LogicGroup.AND, listOf(PropertyCondition(property, isTrue = false))))
+            assertTrue("$property should be false on a plain message", engine.matches(negated, plain))
+        }
     }
 }
